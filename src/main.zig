@@ -3,31 +3,77 @@ const wayland = @import("wayland");
 const wl = wayland.client.wl;
 const river = wayland.client.river;
 
+const FILE = opaque {};
 extern "c" fn system(command: [*:0]const u8) c_int;
+extern "c" fn fopen(pathname: [*:0]const u8, mode: [*:0]const u8) ?*FILE;
+extern "c" fn fwrite(ptr: [*]const u8, size: usize, nmemb: usize, stream: *FILE) usize;
+extern "c" fn fclose(stream: *FILE) c_int;
 
-// XKB Keysyms
+// Standard & XF86 XKB Keysyms
 const KEY_Return = 0xff0d;
-const KEY_q = 0x0071;
-const KEY_j = 0x006a;
-const KEY_d = 0x0064;
-const KEY_v = 0x0076;
-const KEY_p = 0x0070;
-const KEY_s = 0x0073;
 const KEY_BackSpace = 0xff08;
+const KEY_Escape = 0xff1b;
+const KEY_space = 0x0020;
+const KEY_Shift_L = 0xffe1;
+const KEY_Alt_L = 0xffe9;
+const KEY_Meta_L = 0xffe7;
+
+const KEY_1 = 0x0031;
+const KEY_0 = 0x0030;
+const KEY_d = 0x0064;
+const KEY_e = 0x0065;
+const KEY_f = 0x0066;
+const KEY_h = 0x0068;
+const KEY_j = 0x006a;
+const KEY_k = 0x006b;
+const KEY_l = 0x006c;
+const KEY_p = 0x0070;
+const KEY_q = 0x0071;
+const KEY_r = 0x0072;
+const KEY_s = 0x0073;
+const KEY_v = 0x0076;
+const KEY_z = 0x007a;
+
+const XF86_AudioLowerVolume = 0x1008ff11;
+const XF86_AudioMute = 0x1008ff12;
+const XF86_AudioRaiseVolume = 0x1008ff13;
+const XF86_MonBrightnessUp = 0x1008ff02;
+const XF86_MonBrightnessDown = 0x1008ff03;
+const XF86_KbdBrightnessDown = 0x1008ff06;
+const XF86_KbdBrightnessUp = 0x1008ff05;
 
 const Window = struct {
     wm_window: *river.WindowV1,
     node: *river.NodeV1,
+    title: [128]u8 = @splat(0),
+    title_len: usize = 0,
+    tags: u32 = 1,
+    floating: bool = false,
+    fullscreen: bool = false,
+    float_x: i32 = 160,
+    float_y: i32 = 100,
+    float_w: i32 = 960,
+    float_h: i32 = 600,
     closed: bool = false,
 };
 
 const Output = struct {
     wm_output: *river.OutputV1,
-    width: i32 = 1280,
-    height: i32 = 800,
+    layer_output: ?*river.LayerShellOutputV1 = null,
+    width: i32 = 1920,
+    height: i32 = 1200,
+    usable_x: i32 = 0,
     usable_y: i32 = 48,
-    usable_h: i32 = 752,
+    usable_w: i32 = 1920,
+    usable_h: i32 = 1152,
+    has_layer_area: bool = false,
 };
+
+fn writeFileC(path: [*:0]const u8, data: []const u8) void {
+    const f = fopen(path, "w") orelse return;
+    defer _ = fclose(f);
+    if (data.len > 0) _ = fwrite(data.ptr, 1, data.len, f);
+}
 
 const Context = struct {
     allocator: std.mem.Allocator,
@@ -40,21 +86,76 @@ const Context = struct {
     outputs: std.ArrayList(*Output) = .empty,
     focused: ?*Window = null,
 
-    bind_term: ?*river.XkbBindingV1 = null,
-    bind_close: ?*river.XkbBindingV1 = null,
-    bind_next: ?*river.XkbBindingV1 = null,
-    bind_launcher: ?*river.XkbBindingV1 = null,
-    bind_clip: ?*river.XkbBindingV1 = null,
-    bind_pass: ?*river.XkbBindingV1 = null,
-    bind_shot: ?*river.XkbBindingV1 = null,
-    bind_power: ?*river.XkbBindingV1 = null,
+    active_tags: u32 = 1,
+    master_ratio: f32 = 0.50,
+    is_ua: bool = false,
+
+    b_term: ?*river.XkbBindingV1 = null,
+    b_close: ?*river.XkbBindingV1 = null,
+    b_reload: ?*river.XkbBindingV1 = null,
+    b_next: ?*river.XkbBindingV1 = null,
+    b_prev: ?*river.XkbBindingV1 = null,
+    b_swap_next: ?*river.XkbBindingV1 = null,
+    b_swap_prev: ?*river.XkbBindingV1 = null,
+    b_zoom: ?*river.XkbBindingV1 = null,
+    b_dec_ratio: ?*river.XkbBindingV1 = null,
+    b_inc_ratio: ?*river.XkbBindingV1 = null,
+    b_float: ?*river.XkbBindingV1 = null,
+    b_full: ?*river.XkbBindingV1 = null,
+    b_launcher: ?*river.XkbBindingV1 = null,
+    b_clip: ?*river.XkbBindingV1 = null,
+    b_pass: ?*river.XkbBindingV1 = null,
+    b_shot: ?*river.XkbBindingV1 = null,
+    b_shot_full: ?*river.XkbBindingV1 = null,
+    b_power: ?*river.XkbBindingV1 = null,
+    b_power_esc: ?*river.XkbBindingV1 = null,
+    b_quit: ?*river.XkbBindingV1 = null,
+    b_all_tags: ?*river.XkbBindingV1 = null,
+
+    b_vol_up: ?*river.XkbBindingV1 = null,
+    b_vol_down: ?*river.XkbBindingV1 = null,
+    b_vol_mute: ?*river.XkbBindingV1 = null,
+    b_mon_up: ?*river.XkbBindingV1 = null,
+    b_mon_down: ?*river.XkbBindingV1 = null,
+    b_kbd_up: ?*river.XkbBindingV1 = null,
+    b_kbd_down: ?*river.XkbBindingV1 = null,
+    b_lang_1: ?*river.XkbBindingV1 = null,
+    b_lang_2: ?*river.XkbBindingV1 = null,
+    b_lang_3: ?*river.XkbBindingV1 = null,
+
+    b_tag_focus: [9]?*river.XkbBindingV1 = @splat(null),
+    b_tag_move: [9]?*river.XkbBindingV1 = @splat(null),
 
     fn spawnSh(cmd: [:0]const u8) void {
         _ = system(cmd.ptr);
     }
 
-    fn startDesktopEnv() void {
-        spawnSh("pgrep -f 'foot --server' >/dev/null || foot --server >/dev/null 2>&1 & pgrep -x swww-daemon >/dev/null || swww-daemon & sleep 0.2 && swww img /usr/share/backgrounds/xfce/076.png & pkill -x yambar; yambar & pkill -x mako; mako & pgrep -x wlsunset >/dev/null || wlsunset -l 52.4 -L 16.9 & pgrep -f 'wl-paste.*cliphist' >/dev/null || { wl-paste --type text --watch cliphist store & wl-paste --type image --watch cliphist store & } pgrep -x swayidle >/dev/null || swayidle -w before-sleep \"$HOME/.local/bin/lockscreen\" &");
+    fn isVisible(self: *Context, win: *Window) bool {
+        return !win.closed and (win.tags & self.active_tags) != 0;
+    }
+
+    fn firstVisible(self: *Context) ?*Window {
+        for (self.windows.items) |w| {
+            if (self.isVisible(w)) return w;
+        }
+        return null;
+    }
+
+    fn exportBarState(self: *Context) void {
+        var occupied: u32 = 0;
+        for (self.windows.items) |w| {
+            if (!w.closed) occupied |= w.tags;
+        }
+
+        var buf: [64]u8 = undefined;
+        const line = std.fmt.bufPrint(&buf, "{d} {d}\n", .{ self.active_tags, occupied }) catch "1 0\n";
+        writeFileC("/tmp/nullwm_tags", line);
+
+        if (self.focused) |f| {
+            writeFileC("/tmp/nullwm_title", f.title[0..f.title_len]);
+        } else {
+            writeFileC("/tmp/nullwm_title", "");
+        }
     }
 };
 
@@ -79,7 +180,8 @@ fn wmListener(wm: *river.WindowManagerV1, event: river.WindowManagerV1.Event, ct
         .window => |ev| {
             const win = ctx.allocator.create(Window) catch return;
             const node = ev.id.getNode() catch return;
-            win.* = .{ .wm_window = ev.id, .node = node };
+            ev.id.useSsd();
+            win.* = .{ .wm_window = ev.id, .node = node, .tags = ctx.active_tags };
             ev.id.setListener(*Context, windowListener, ctx);
             ctx.windows.append(ctx.allocator, win) catch return;
             ctx.focused = win;
@@ -87,11 +189,23 @@ fn wmListener(wm: *river.WindowManagerV1, event: river.WindowManagerV1.Event, ct
         .output => |ev| {
             const out = ctx.allocator.create(Output) catch return;
             out.* = .{ .wm_output = ev.id };
+            if (ctx.layer_shell) |ls| {
+                if (ls.getOutput(ev.id)) |lo| {
+                    out.layer_output = lo;
+                    lo.setDefault();
+                    lo.setListener(*Output, layerOutputListener, out);
+                } else |_| {}
+            }
             ev.id.setListener(*Output, outputListener, out);
             ctx.outputs.append(ctx.allocator, out) catch return;
         },
         .seat => |ev| {
             ctx.seat = ev.id;
+            if (ctx.layer_shell) |ls| {
+                if (ls.getSeat(ev.id)) |lseat| {
+                    lseat.setListener(*Context, layerSeatListener, ctx);
+                } else |_| {}
+            }
             setupBindings(ctx);
         },
         .manage_start => {
@@ -102,160 +216,328 @@ fn wmListener(wm: *river.WindowManagerV1, event: river.WindowManagerV1.Event, ct
                     w.node.destroy();
                     w.wm_window.destroy();
                     _ = ctx.windows.orderedRemove(i);
-                    if (ctx.focused == w) {
-                        ctx.focused = if (ctx.windows.items.len > 0) ctx.windows.items[ctx.windows.items.len - 1] else null;
-                    }
+                    if (ctx.focused == w) ctx.focused = ctx.firstVisible();
                     ctx.allocator.destroy(w);
                 } else {
                     i += 1;
                 }
             }
 
+            if (ctx.focused) |f| {
+                if (!ctx.isVisible(f)) ctx.focused = ctx.firstVisible();
+            } else {
+                ctx.focused = ctx.firstVisible();
+            }
+
             if (ctx.seat) |seat| {
                 if (ctx.focused) |f| seat.focusWindow(f.wm_window);
             }
 
-            const out_w: i32 = if (ctx.outputs.items.len > 0) ctx.outputs.items[0].width else 1280;
-            const out_h: i32 = if (ctx.outputs.items.len > 0) ctx.outputs.items[0].usable_h else 752;
+            ctx.exportBarState();
+
+            const full_w: i32 = if (ctx.outputs.items.len > 0) ctx.outputs.items[0].width else 1920;
+            const full_h: i32 = if (ctx.outputs.items.len > 0) ctx.outputs.items[0].height else 1200;
+            const out_w: i32 = if (ctx.outputs.items.len > 0) ctx.outputs.items[0].usable_w else 1920;
+            const out_h: i32 = if (ctx.outputs.items.len > 0) ctx.outputs.items[0].usable_h else 1152;
             const gap: i32 = 8;
             const border: i32 = 2;
-            const count = ctx.windows.items.len;
 
-            if (count == 1) {
-                const w = out_w - (gap * 2) - (border * 2);
-                const h = out_h - (gap * 2) - (border * 2);
-                ctx.windows.items[0].wm_window.proposeDimensions(@max(1, w), @max(1, h));
-            } else if (count > 1) {
-                const master_w = @divTrunc(out_w, 2) - gap - @divTrunc(gap, 2) - (border * 2);
-                const master_h = out_h - (gap * 2) - (border * 2);
-                ctx.windows.items[0].wm_window.proposeDimensions(@max(1, master_w), @max(1, master_h));
-
-                const stack_count: i32 = @intCast(count - 1);
-                const stack_w = (out_w - @divTrunc(out_w, 2)) - gap - @divTrunc(gap, 2) - (border * 2);
-                const total_stack_h = out_h - (gap * (stack_count + 1));
-                const each_h = @divTrunc(total_stack_h, stack_count) - (border * 2);
-
-                for (ctx.windows.items[1..]) |win| {
-                    win.wm_window.proposeDimensions(@max(1, stack_w), @max(1, each_h));
-                }
-            }
-
-            wm.manageFinish();
-        },
-        .render_start => {
-            const out_w: i32 = if (ctx.outputs.items.len > 0) ctx.outputs.items[0].width else 1280;
-            const out_y: i32 = if (ctx.outputs.items.len > 0) ctx.outputs.items[0].usable_y else 48;
-            const out_h: i32 = if (ctx.outputs.items.len > 0) ctx.outputs.items[0].usable_h else 752;
-            const gap: i32 = 8;
-            const border: i32 = 2;
-            const count = ctx.windows.items.len;
-
-            for (ctx.windows.items, 0..) |win, idx| {
-                const is_focused = (ctx.focused == win);
-                const r: u32 = if (is_focused) 0x47474747 else 0x2e2e2e2e;
-                const g: u32 = if (is_focused) 0x80808080 else 0x35353535;
-                const b: u32 = if (is_focused) 0x61616161 else 0x31313131;
-                win.wm_window.setBorders(.{ .top = true, .bottom = true, .left = true, .right = true }, border, r, g, b, 0xffffffff);
-
-                if (count == 1 or idx == 0) {
-                    win.node.setPosition(gap + border, out_y + gap + border);
-                } else {
-                    const stack_idx: i32 = @intCast(idx - 1);
-                    const stack_count: i32 = @intCast(count - 1);
-                    const stack_x = @divTrunc(out_w, 2) + @divTrunc(gap, 2) + border;
-                    const slot_h = @divTrunc(out_h - gap, stack_count);
-                    const stack_y = out_y + gap + (stack_idx * slot_h) + border;
-                    win.node.setPosition(stack_x, stack_y);
-                }
-            }
-
-            wm.renderFinish();
-        },
-        else => {},
-    }
-}
-
-fn windowListener(win: *river.WindowV1, event: river.WindowV1.Event, ctx: *Context) void {
-    switch (event) {
-        .closed => {
+            var tiled_count: i32 = 0;
             for (ctx.windows.items) |w| {
-                if (w.wm_window == win) {
-                    w.closed = true;
-                    break;
-                }
+                if (ctx.isVisible(w) and !w.floating and !w.fullscreen) tiled_count += 1;
             }
-        },
-        else => {},
-    }
-}
 
+            var tiled_idx: i32 = 0;
+            for (ctx.windows.items) |win| {
+                if (!ctx.isVisible(win)) {
+                    win.wm_window.hide();
+                    continue;
+                }
+                win.wm_window.show();
+
+                if (win.fullscreen) {
+                    win.wm_window.proposeDimensions(full_w, full_h);
+                } else if (win.floating) {
+                    win.wm_window.proposeDimensions(win.float_w, win.float_h);
+                } else if (tiled_count == 1) {
+                    win.wm_window.proposeDimensions(@max(1, out_w - gap * 2 - border * 2), @max(1, out_h - gap * 2 - border * 2));
+                } else {
+                    const master_total_w: i32 = @intFromFloat(@as(f32, @floatFromInt(out_w)) * ctx.master_ratio);
+                    if (tiled_idx == 0) {
+                        const mw = master_total_w - gap - @divTrunc(gap, 2) - border * 2;
+                        const mh = out_h - gap * 2 - border * 2;
+                        win.wm_window.proposeDimensions(@max(1, mw), @max(1, mh));
+                    } else {
+                        const stack_count = tiled_count - 1;
+                        const sw = (out_w - master_total_w) - gap - @divTrunc(gap, 2) - border * 2;
+const sh = @divTrunc(out_h - gap * (stack_count + 1), stack_count) - border * 2;
+win.wm_window.proposeDimensions(@max(1, sw), @max(1, sh));
+}
+tiled_idx += 1;
+}
+}
+wm.manageFinish();
+},
+.render_start => {
+const out_x: i32 = if (ctx.outputs.items.len > 0) ctx.outputs.items[0].usable_x else 0;
+const out_y: i32 = if (ctx.outputs.items.len > 0) ctx.outputs.items[0].usable_y else 48;
+const out_w: i32 = if (ctx.outputs.items.len > 0) ctx.outputs.items[0].usable_w else 1920;
+const out_h: i32 = if (ctx.outputs.items.len > 0) ctx.outputs.items[0].usable_h else 1152;
+const gap: i32 = 8;
+const border: i32 = 2;
+var tiled_count: i32 = 0;
+for (ctx.windows.items) |w| {
+if (ctx.isVisible(w) and !w.floating and !w.fullscreen) tiled_count += 1;
+}
+var tiled_idx: i32 = 0;
+for (ctx.windows.items) |win| {
+if (!ctx.isVisible(win)) continue;
+const is_focused = (ctx.focused == win);
+const b_width: i32 = if (win.fullscreen) 0 else border;
+const r: u32 = if (is_focused) 0x47474747 else 0x2e2e2e2e;
+const g: u32 = if (is_focused) 0x80808080 else 0x35353535;
+const b: u32 = if (is_focused) 0x61616161 else 0x31313131;
+win.wm_window.setBorders(.{ .top = true, .bottom = true, .left = true, .right = true }, b_width, r, g, b, 0xffffffff);
+if (win.fullscreen) {
+win.node.setPosition(0, 0);
+} else if (win.floating) {
+win.node.setPosition(win.float_x, win.float_y);
+} else if (tiled_count == 1 or tiled_idx == 0) {
+win.node.setPosition(out_x + gap + border, out_y + gap + border);
+tiled_idx += 1;
+} else {
+const master_total_w: i32 = @intFromFloat(@as(f32, @floatFromInt(out_w)) * ctx.master_ratio);
+const stack_idx = tiled_idx - 1;
+const stack_count = tiled_count - 1;
+const sx = out_x + master_total_w + @divTrunc(gap, 2) + border;
+const slot_h = @divTrunc(out_h - gap, stack_count);
+const sy = out_y + gap + (stack_idx * slot_h) + border;
+win.node.setPosition(sx, sy);
+tiled_idx += 1;
+}
+}
+wm.renderFinish();
+},
+else => {},
+}
+}
+fn windowListener(win: *river.WindowV1, event: river.WindowV1.Event, ctx: *Context) void {
+switch (event) {
+.closed => {
+for (ctx.windows.items) |w| {
+if (w.wm_window == win) {
+w.closed = true;
+                    if (ctx.wm) |wm| wm.manageDirty();
+                    if (ctx.wm) |wm| wm.manageDirty();
+break;
+}
+}
+},
+.title => |ev| {
+for (ctx.windows.items) |w| {
+if (w.wm_window == win) {
+if (ev.title) |t| {
+const slice = std.mem.span(t);
+const copy_len = @min(slice.len, w.title.len);
+@memcpy(w.title[0..copy_len], slice[0..copy_len]);
+w.title_len = copy_len;
+} else {
+w.title_len = 0;
+}
+ctx.exportBarState();
+break;
+}
+}
+},
+else => {},
+}
+}
 fn outputListener(_: *river.OutputV1, event: river.OutputV1.Event, out: *Output) void {
-    switch (event) {
-        .dimensions => |dim| {
-            out.width = dim.width;
-            out.height = dim.height;
-            out.usable_y = 48;
-            out.usable_h = @max(100, dim.height - 48);
-        },
-        else => {},
-    }
+switch (event) {
+.dimensions => |dim| {
+out.width = dim.width;
+out.height = dim.height;
+if (!out.has_layer_area) {
+out.usable_x = 0;
+out.usable_y = 0;
+out.usable_w = dim.width;
+out.usable_h = dim.height;
 }
-
+},
+else => {},
+}
+}
+fn layerOutputListener(_: *river.LayerShellOutputV1, event: river.LayerShellOutputV1.Event, out: *Output) void {
+switch (event) {
+.non_exclusive_area => |area| {
+out.has_layer_area = true;
+out.usable_x = area.x;
+out.usable_y = area.y;
+out.usable_w = area.width;
+out.usable_h = area.height;
+},
+}
+}
+fn layerSeatListener(_: *river.LayerShellSeatV1, _: river.LayerShellSeatV1.Event, ctx: *Context) void {
+if (ctx.wm) |wm| wm.manageDirty();
+}
 fn bindKey(xkb: *river.XkbBindingsV1, seat: *river.SeatV1, sym: u32, mods: river.SeatV1.Modifiers, ctx: *Context) ?*river.XkbBindingV1 {
-    if (xkb.getXkbBinding(seat, sym, mods)) |b| {
-        b.setListener(*Context, bindingListener, ctx);
-        b.enable();
-        return b;
-    } else |_| return null;
+if (xkb.getXkbBinding(seat, sym, mods)) |b| {
+b.setListener(*Context, bindingListener, ctx);
+b.enable();
+return b;
+} else |_| return null;
 }
-
 fn setupBindings(ctx: *Context) void {
-    const xkb = ctx.xkb orelse return;
-    const seat = ctx.seat orelse return;
-
-    const mod: river.SeatV1.Modifiers = .{ .mod1 = true };
-    const mod_shift: river.SeatV1.Modifiers = .{ .mod1 = true, .shift = true };
-
-    ctx.bind_term = bindKey(xkb, seat, KEY_Return, mod, ctx);
-    ctx.bind_close = bindKey(xkb, seat, KEY_q, mod, ctx);
-    ctx.bind_next = bindKey(xkb, seat, KEY_j, mod, ctx);
-    ctx.bind_launcher = bindKey(xkb, seat, KEY_d, mod, ctx);
-    ctx.bind_clip = bindKey(xkb, seat, KEY_v, mod, ctx);
-    ctx.bind_pass = bindKey(xkb, seat, KEY_p, mod, ctx);
-    ctx.bind_shot = bindKey(xkb, seat, KEY_s, mod, ctx);
-    ctx.bind_power = bindKey(xkb, seat, KEY_BackSpace, mod_shift, ctx);
+const xkb = ctx.xkb orelse return;
+const seat = ctx.seat orelse return;
+const super: river.SeatV1.Modifiers = .{ .mod4 = true };
+const super_shift: river.SeatV1.Modifiers = .{ .mod4 = true, .shift = true };
+const none: river.SeatV1.Modifiers = .{};
+ctx.b_term = bindKey(xkb, seat, KEY_Return, super, ctx);
+ctx.b_close = bindKey(xkb, seat, KEY_q, super, ctx);
+ctx.b_reload = bindKey(xkb, seat, KEY_r, super_shift, ctx);
+ctx.b_next = bindKey(xkb, seat, KEY_j, super, ctx);
+ctx.b_prev = bindKey(xkb, seat, KEY_k, super, ctx);
+ctx.b_swap_next = bindKey(xkb, seat, KEY_j, super_shift, ctx);
+ctx.b_swap_prev = bindKey(xkb, seat, KEY_k, super_shift, ctx);
+ctx.b_zoom = bindKey(xkb, seat, KEY_z, super, ctx);
+ctx.b_dec_ratio = bindKey(xkb, seat, KEY_h, super, ctx);
+ctx.b_inc_ratio = bindKey(xkb, seat, KEY_l, super, ctx);
+ctx.b_float = bindKey(xkb, seat, KEY_space, super, ctx);
+ctx.b_full = bindKey(xkb, seat, KEY_f, super, ctx);
+ctx.b_all_tags = bindKey(xkb, seat, KEY_0, super, ctx);
+for (0..9) |idx| {
+const sym: u32 = KEY_1 + @as(u32, @intCast(idx));
+ctx.b_tag_focus[idx] = bindKey(xkb, seat, sym, super, ctx);
+ctx.b_tag_move[idx] = bindKey(xkb, seat, sym, super_shift, ctx);
 }
-
+ctx.b_launcher = bindKey(xkb, seat, KEY_d, super, ctx);
+ctx.b_clip = bindKey(xkb, seat, KEY_v, super, ctx);
+ctx.b_pass = bindKey(xkb, seat, KEY_p, super, ctx);
+ctx.b_shot = bindKey(xkb, seat, KEY_s, super, ctx);
+ctx.b_shot_full = bindKey(xkb, seat, KEY_s, super_shift, ctx);
+ctx.b_power = bindKey(xkb, seat, KEY_BackSpace, super_shift, ctx);
+ctx.b_power_esc = bindKey(xkb, seat, KEY_Escape, super, ctx);
+ctx.b_quit = bindKey(xkb, seat, KEY_e, super_shift, ctx);
+ctx.b_vol_up = bindKey(xkb, seat, XF86_AudioRaiseVolume, none, ctx);
+ctx.b_vol_down = bindKey(xkb, seat, XF86_AudioLowerVolume, none, ctx);
+ctx.b_vol_mute = bindKey(xkb, seat, XF86_AudioMute, none, ctx);
+ctx.b_mon_up = bindKey(xkb, seat, XF86_MonBrightnessUp, none, ctx);
+ctx.b_mon_down = bindKey(xkb, seat, XF86_MonBrightnessDown, none, ctx);
+ctx.b_kbd_up = bindKey(xkb, seat, XF86_KbdBrightnessUp, none, ctx);
+ctx.b_kbd_down = bindKey(xkb, seat, XF86_KbdBrightnessDown, none, ctx);
+ctx.b_lang_1 = bindKey(xkb, seat, KEY_Shift_L, .{ .mod1 = true }, ctx);
+ctx.b_lang_2 = bindKey(xkb, seat, KEY_Alt_L, .{ .shift = true }, ctx);
+ctx.b_lang_3 = bindKey(xkb, seat, KEY_Meta_L, .{ .shift = true }, ctx);
+}
 fn bindingListener(binding: *river.XkbBindingV1, event: river.XkbBindingV1.Event, ctx: *Context) void {
-    switch (event) {
-        .pressed => {
-            if (binding == ctx.bind_term) {
-                Context.spawnSh("(footclient || foot) &");
-            } else if (binding == ctx.bind_close) {
-                if (ctx.focused) |f| f.wm_window.close();
-            } else if (binding == ctx.bind_next) {
-                if (ctx.windows.items.len > 1) {
-                    for (ctx.windows.items, 0..) |w, idx| {
-                        if (w == ctx.focused) {
-ctx.focused = ctx.windows.items[(idx + 1) % ctx.windows.items.len];
+if (event != .pressed) return;
+if (binding == ctx.b_term) {
+Context.spawnSh("footclient &");
+} else if (binding == ctx.b_close) {
+if (ctx.focused) |f| f.wm_window.close();
+} else if (binding == ctx.b_reload) {
+Context.spawnSh("$HOME/.config/nullwm/autostart.sh && notify-send -t 1500 'nullwm' 'Config & scaling reloaded' &");
+if (ctx.wm) |wm| wm.manageDirty();
+} else if (binding == ctx.b_next or binding == ctx.b_prev) {
+if (ctx.windows.items.len > 1) {
+const len = ctx.windows.items.len;
+for (ctx.windows.items, 0..) |w, idx| {
+if (w == ctx.focused) {
+const step: usize = if (binding == ctx.b_next) 1 else len - 1;
+var next_idx = (idx + step) % len;
+while (next_idx != idx) : (next_idx = (next_idx + step) % len) {
+if (ctx.isVisible(ctx.windows.items[next_idx])) {
+ctx.focused = ctx.windows.items[next_idx];
+if (ctx.wm) |wm| wm.manageDirty();
+break;
+}
+}
+break;
+}
+}
+}
+} else if (binding == ctx.b_zoom) {
+if (ctx.focused) |f| {
+for (ctx.windows.items, 0..) |w, idx| {
+if (w == f and idx > 0) {
+_ = ctx.windows.orderedRemove(idx);
+ctx.windows.insert(ctx.allocator, 0, f) catch {};
 if (ctx.wm) |wm| wm.manageDirty();
 break;
 }
 }
 }
-} else if (binding == ctx.bind_launcher) {
-Context.spawnSh("fuzzel &");
-} else if (binding == ctx.bind_clip) {
-Context.spawnSh("cliphist list | fuzzel --dmenu --prompt='Clipboard > ' | cliphist decode | wl-copy &");
-} else if (binding == ctx.bind_pass) {
-Context.spawnSh("$HOME/.local/bin/passmenu &");
-} else if (binding == ctx.bind_shot) {
-                Context.spawnSh("grim -g \"$(slurp -d -c #478061ff -b #1b1f1d88)\" - | wl-copy && notify-send Screenshot Copied &");
-} else if (binding == ctx.bind_power) {
-Context.spawnSh("$HOME/.local/bin/powermenu &");
+} else if (binding == ctx.b_dec_ratio) {
+ctx.master_ratio = @max(0.20, ctx.master_ratio - 0.05);
+if (ctx.wm) |wm| wm.manageDirty();
+} else if (binding == ctx.b_inc_ratio) {
+ctx.master_ratio = @min(0.80, ctx.master_ratio + 0.05);
+if (ctx.wm) |wm| wm.manageDirty();
+} else if (binding == ctx.b_float) {
+if (ctx.focused) |f| {
+f.floating = !f.floating;
+if (ctx.wm) |wm| wm.manageDirty();
 }
-},
-else => {},
+} else if (binding == ctx.b_full) {
+if (ctx.focused) |f| {
+f.fullscreen = !f.fullscreen;
+if (ctx.wm) |wm| wm.manageDirty();
+}
+} else if (binding == ctx.b_all_tags) {
+ctx.active_tags = 0x1ff;
+if (ctx.wm) |wm| wm.manageDirty();
+} else if (binding == ctx.b_launcher) {
+Context.spawnSh("fuzzel &");
+} else if (binding == ctx.b_clip) {
+Context.spawnSh("cliphist list | fuzzel --dmenu --prompt='Clipboard > ' | cliphist decode | wl-copy &");
+} else if (binding == ctx.b_pass) {
+Context.spawnSh("$HOME/.local/bin/passmenu &");
+} else if (binding == ctx.b_shot) {
+        Context.spawnSh("grim -g \"$(slurp -d -c '#478061ff' -b '#1b1f1d88')\" - | wl-copy && notify-send Screenshot Copied &");
+} else if (binding == ctx.b_shot_full) {
+Context.spawnSh("grim - | wl-copy && notify-send Screenshot 'Fullscreen copied' &");
+} else if (binding == ctx.b_power or binding == ctx.b_power_esc) {
+Context.spawnSh("$HOME/.local/bin/powermenu &");
+} else if (binding == ctx.b_quit) {
+Context.spawnSh("pkill -x river &");
+} else if (binding == ctx.b_vol_up) {
+Context.spawnSh("amixer -c PCH sset Master 5%+ >/dev/null &");
+} else if (binding == ctx.b_vol_down) {
+Context.spawnSh("amixer -c PCH sset Master 5%- >/dev/null &");
+} else if (binding == ctx.b_vol_mute) {
+Context.spawnSh("amixer -c PCH sset Master toggle >/dev/null &");
+} else if (binding == ctx.b_mon_up) {
+Context.spawnSh("brightnessctl -d acpi_video0 set +5% >/dev/null &");
+} else if (binding == ctx.b_mon_down) {
+Context.spawnSh("brightnessctl -d acpi_video0 set 5%- >/dev/null &");
+} else if (binding == ctx.b_kbd_up) {
+Context.spawnSh("brightnessctl -d 'smc::kbd_backlight' set +10% >/dev/null &");
+} else if (binding == ctx.b_kbd_down) {
+Context.spawnSh("brightnessctl -d 'smc::kbd_backlight' set 10%- >/dev/null &");
+} else if (binding == ctx.b_lang_1 or binding == ctx.b_lang_2 or binding == ctx.b_lang_3) {
+ctx.is_ua = !ctx.is_ua;
+if (ctx.is_ua) {
+Context.spawnSh("echo UA > /tmp/river_lang && notify-send -t 1200 'Layout' 'UA' &");
+} else {
+Context.spawnSh("echo EN > /tmp/river_lang && notify-send -t 1200 'Layout' 'EN' &");
+}
+} else {
+for (0..9) |idx| {
+const mask: u32 = @as(u32, 1) << @intCast(idx);
+if (binding == ctx.b_tag_focus[idx]) {
+ctx.active_tags = mask;
+if (ctx.wm) |wm| wm.manageDirty();
+return;
+} else if (binding == ctx.b_tag_move[idx]) {
+if (ctx.focused) |f| {
+f.tags = mask;
+if (ctx.wm) |wm| wm.manageDirty();
+}
+return;
+}
+}
 }
 }
 pub fn main() !void {
@@ -269,6 +551,6 @@ defer registry.destroy();
 registry.setListener(*Context, registryListener, &ctx);
 if (display.roundtrip() != .SUCCESS) return error.RoundtripFailed;
 if (ctx.wm == null) return error.MissingProtocol;
-Context.startDesktopEnv();
+Context.spawnSh("$HOME/.config/nullwm/autostart.sh &");
 while (display.dispatch() == .SUCCESS) {}
 }
