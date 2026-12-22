@@ -42,6 +42,8 @@ On startup, `nullwm` executes `~/.config/nullwm/autostart.sh` if present.
 - `Super + D`: Application launcher (`fuzzel`)
 - `Super + V`: Clipboard history (`cliphist` + `fuzzel`)
 - `Super + P`: Password menu (`passmenu`)
+- `Super + B`: System monitor (`btop`, floating)
+- `Super + Shift + V`: Service status (`vsv`, floating)
 - `Super + S`: Region screenshot (`grim` + `slurp`)
 - `Super + Shift + S`: Fullscreen screenshot (`grim`)
 - `Super + Shift + R`: Reload `~/.config/nullwm/autostart.sh` and layout

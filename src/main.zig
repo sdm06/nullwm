@@ -38,6 +38,7 @@ const KEY_Meta_L = 0xffe7;
 
 const KEY_1 = 0x0031;
 const KEY_0 = 0x0030;
+const KEY_b = 0x0062;
 const KEY_d = 0x0064;
 const KEY_e = 0x0065;
 const KEY_f = 0x0066;
@@ -136,6 +137,8 @@ const Context = struct {
     b_power_esc: ?*river.XkbBindingV1 = null,
     b_quit: ?*river.XkbBindingV1 = null,
     b_all_tags: ?*river.XkbBindingV1 = null,
+    b_btop: ?*river.XkbBindingV1 = null,
+    b_vsv: ?*river.XkbBindingV1 = null,
 
     b_vol_up: ?*river.XkbBindingV1 = null,
     b_vol_down: ?*river.XkbBindingV1 = null,
@@ -407,6 +410,27 @@ break;
 }
 }
 },
+        .app_id => |ev| {
+            if (ev.app_id) |aid| {
+                const slice = std.mem.span(aid);
+                if (std.mem.eql(u8, slice, "float-term")) {
+                    for (ctx.windows.items) |w| {
+                        if (w.wm_window == win) {
+                            w.floating = true;
+                            w.float_w = 1240;
+                            w.float_h = 760;
+                            const out_w: i32 = if (ctx.outputs.items.len > 0) ctx.outputs.items[0].usable_w else 1920;
+                            const out_h: i32 = if (ctx.outputs.items.len > 0) ctx.outputs.items[0].usable_h else 1152;
+                            const out_y: i32 = if (ctx.outputs.items.len > 0) ctx.outputs.items[0].usable_y else 48;
+                            w.float_x = @divTrunc(out_w - w.float_w, 2);
+                            w.float_y = out_y + @divTrunc(out_h - w.float_h, 2);
+                            if (ctx.wm) |wm| wm.manageDirty();
+                            break;
+                        }
+                    }
+                }
+            }
+        },
 .title => |ev| {
 for (ctx.windows.items) |w| {
 if (w.wm_window == win) {
@@ -479,6 +503,8 @@ ctx.b_inc_ratio = bindKey(xkb, seat, KEY_l, super, ctx);
 ctx.b_float = bindKey(xkb, seat, KEY_space, super, ctx);
 ctx.b_full = bindKey(xkb, seat, KEY_f, super, ctx);
 ctx.b_all_tags = bindKey(xkb, seat, KEY_0, super, ctx);
+    ctx.b_btop = bindKey(xkb, seat, KEY_b, super, ctx);
+    ctx.b_vsv = bindKey(xkb, seat, KEY_v, super_shift, ctx);
 for (0..9) |idx| {
 const sym: u32 = KEY_1 + @as(u32, @intCast(idx));
 ctx.b_tag_focus[idx] = bindKey(xkb, seat, sym, super, ctx);
@@ -573,6 +599,10 @@ Context.spawnSh("$HOME/.local/bin/passmenu &");
 Context.spawnSh("grim -g \"$(slurp -d -c '#478061ff' -b '#1b1f1d88')\" - | wl-copy && notify-send Screenshot Copied &");
 } else if (binding == ctx.b_shot_full) {
 Context.spawnSh("grim - | wl-copy && notify-send Screenshot 'Fullscreen copied' &");
+    } else if (binding == ctx.b_btop) {
+        Context.spawnSh("footclient --app-id=float-term btop &");
+    } else if (binding == ctx.b_vsv) {
+        Context.spawnSh("footclient --app-id=float-term sh -c \"sudo vsv; echo; read -r -p 'Press Enter...' _\" &");
     } else if (binding == ctx.b_tmux) {
         Context.spawnSh("$HOME/.local/bin/tmuxmenu &");
     } else if (binding == ctx.b_newsboat) {
