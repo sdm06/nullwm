@@ -46,8 +46,9 @@ On startup, `nullwm` executes `~/.config/nullwm/autostart.sh` if present.
 - `Super + Shift + V`: Service status (`vsv`, floating)
 - `Super + S`: Region screenshot (`grim` + `slurp`)
 - `Super + Shift + S`: Fullscreen screenshot (`grim`)
-- `Super + Shift + R`: Reload `~/.config/nullwm/autostart.sh` and layout
+- `Super + Shift + R`: Reload autostart (`~/.config/nullwm/autostart.sh`) and relayout
 - `Super + Escape` / `Super + Shift + BackSpace`: Power menu
+- `Super + Shift + L`: Lock screen (`waylock` via `~/.local/bin/lockscreen`)
 - `Super + Shift + E`: Exit session
 
 ## License
